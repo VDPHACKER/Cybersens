@@ -26,7 +26,6 @@ import {
   LogIn,
   Camera,
   ChevronDown,
-  Terminal,
   Trophy,
   Users,
   Search,
@@ -181,7 +180,6 @@ const Layout: React.FC<LayoutProps> = ({
       icon: HeartHandshake,
     },
     { id: AppTab.ABOUT, label: L('À propos', 'About', 'Acerca de'), icon: Info },
-    ...(prefs.isAdmin ? [{ id: AppTab.DEVOPS, label: 'DevOps', icon: Terminal }] : []),
   ];
 
   // Barre du bas (mobile / PWA) : les 5 destinations principales + « Plus »

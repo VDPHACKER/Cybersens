@@ -14,7 +14,6 @@ import GamesHub from './features/Games/GamesHub';
 import CTFArena from './features/CTF/CTFArena';
 import About from './features/About';
 import Donate from './features/Donate';
-import { DevOpsCenter } from './features/DevOps/DevOpsCenter';
 import { Leaderboard } from './features/Leaderboard';
 import { Community } from './features/Community';
 import { ArenaSurface } from './components/ui';
@@ -233,8 +232,6 @@ const AppShell: React.FC = () => {
         return <Leaderboard onBack={goHome} />;
       case AppTab.COMMUNITY:
         return <Community onBack={goHome} />;
-      case AppTab.DEVOPS:
-        return <DevOpsCenter />;
       case AppTab.ABOUT:
         return <About onBack={goHome} onNavigate={setActiveTab} />;
       default:

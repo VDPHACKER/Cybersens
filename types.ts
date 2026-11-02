@@ -123,7 +123,6 @@ export enum AppTab {
   CTF = 'ctf', // Arène CTF
   GAMES = 'games', // Menaces IA
   ABOUT = 'about', // À propos / Onboarding
-  DEVOPS = 'devops', // DevOps & Operations Center
   LEADERBOARD = 'leaderboard', // Classements
   COMMUNITY = 'community', // Communauté
 }
