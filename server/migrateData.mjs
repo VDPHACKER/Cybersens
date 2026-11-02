@@ -5,10 +5,10 @@
 //  - Les identifiants sont conservés ; les séquences sont relancées après le plus grand.
 // `src` et `dst` sont des connexions uniques exposant `query(sql, params)` (un client `pg` ou un PGlite).
 
-const quote = (name) => `"${String(name).replaceAll('"', '""')}"`;
-const EXCLUDED_TABLES = new Set(['schema_migrations']);
+export const quote = (name) => `"${String(name).replaceAll('"', '""')}"`;
+export const EXCLUDED_TABLES = new Set(['schema_migrations']);
 
-const listTables = async (db) =>
+export const listTables = async (db) =>
   (
     await db.query(
       `SELECT table_name FROM information_schema.tables
@@ -16,7 +16,7 @@ const listTables = async (db) =>
     )
   ).rows.map((r) => r.table_name);
 
-const listColumns = async (db, table) =>
+export const listColumns = async (db, table) =>
   (
     await db.query(
       `SELECT column_name, is_identity FROM information_schema.columns
@@ -25,11 +25,11 @@ const listColumns = async (db, table) =>
     )
   ).rows.map((r) => ({ name: r.column_name, identity: r.is_identity === 'YES' }));
 
-const countRows = async (db, table) =>
+export const countRows = async (db, table) =>
   Number((await db.query(`SELECT COUNT(*) AS n FROM ${quote(table)}`)).rows[0].n);
 
 /** Tables triées pour que chaque table parente soit copiée avant celles qui la référencent (clés étrangères). */
-const sortByDependencies = async (db, tables) => {
+export const sortByDependencies = async (db, tables) => {
   const { rows } = await db.query(
     `SELECT c.relname AS child, p.relname AS parent
      FROM pg_constraint k
@@ -53,6 +53,39 @@ const sortByDependencies = async (db, tables) => {
     }
   }
   return ordered;
+};
+
+/** Copie toutes les lignes d'une table (colonnes communes), identifiants conservés, séquences relancées. */
+export const copyTable = async (src, dst, table) => {
+  const srcCols = await listColumns(src, table);
+  const dstCols = await listColumns(dst, table);
+  const common = dstCols.filter((c) => srcCols.some((s) => s.name === c.name));
+  const hasIdentity = common.some((c) => c.identity);
+  const names = common.map((c) => quote(c.name)).join(', ');
+  const { rows } = await src.query(`SELECT ${names} FROM ${quote(table)}`);
+
+  const perBatch = Math.max(1, Math.min(500, Math.floor(60_000 / common.length)));
+  for (let i = 0; i < rows.length; i += perBatch) {
+    const chunk = rows.slice(i, i + perBatch);
+    const params = [];
+    const tuples = chunk.map((row) => {
+      const slots = common.map((c) => {
+        params.push(row[c.name]);
+        return `$${params.length}`;
+      });
+      return `(${slots.join(', ')})`;
+    });
+    await dst.query(
+      `INSERT INTO ${quote(table)} (${names}) ${hasIdentity ? 'OVERRIDING SYSTEM VALUE ' : ''}VALUES ${tuples.join(', ')}`,
+      params,
+    );
+  }
+  for (const c of common.filter((x) => x.identity))
+    await dst.query(
+      `SELECT setval(pg_get_serial_sequence($1, $2), COALESCE(MAX(${quote(c.name)}), 1), MAX(${quote(c.name)}) IS NOT NULL) FROM ${quote(table)}`,
+      [quote(table), c.name],
+    );
+  return { rows: rows.length, srcCols };
 };
 
 export const copyData = async (src, dst, { log = console.log } = {}) => {
@@ -81,38 +114,11 @@ export const copyData = async (src, dst, { log = console.log } = {}) => {
   try {
     let sourceLacksVerification = false;
     for (const table of tables) {
-      const srcCols = await listColumns(src, table);
-      const dstCols = await listColumns(dst, table);
-      const common = dstCols.filter((c) => srcCols.some((s) => s.name === c.name));
+      const { rows, srcCols } = await copyTable(src, dst, table);
       if (table === 'users' && !srcCols.some((c) => c.name === 'email_verified_at'))
         sourceLacksVerification = true;
-      const hasIdentity = common.some((c) => c.identity);
-      const names = common.map((c) => quote(c.name)).join(', ');
-      const { rows } = await src.query(`SELECT ${names} FROM ${quote(table)}`);
-
-      const perBatch = Math.max(1, Math.min(500, Math.floor(60_000 / common.length)));
-      for (let i = 0; i < rows.length; i += perBatch) {
-        const chunk = rows.slice(i, i + perBatch);
-        const params = [];
-        const tuples = chunk.map((row) => {
-          const slots = common.map((c) => {
-            params.push(row[c.name]);
-            return `$${params.length}`;
-          });
-          return `(${slots.join(', ')})`;
-        });
-        await dst.query(
-          `INSERT INTO ${quote(table)} (${names}) ${hasIdentity ? 'OVERRIDING SYSTEM VALUE ' : ''}VALUES ${tuples.join(', ')}`,
-          params,
-        );
-      }
-      for (const c of common.filter((x) => x.identity))
-        await dst.query(
-          `SELECT setval(pg_get_serial_sequence($1, $2), COALESCE(MAX(${quote(c.name)}), 1), MAX(${quote(c.name)}) IS NOT NULL) FROM ${quote(table)}`,
-          [quote(table), c.name],
-        );
-      report.tables.push({ name: table, rows: rows.length });
-      log(`  ${table} : ${rows.length} lignes copiées`);
+      report.tables.push({ name: table, rows });
+      log(`  ${table} : ${rows} lignes copiées`);
     }
 
     // Une source antérieure à la confirmation d'e-mail : ses comptes existent déjà, ils restent confirmés

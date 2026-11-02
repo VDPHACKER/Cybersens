@@ -11,6 +11,7 @@
     "db:backup": "node server/backup.mjs",
     "db:backup-decrypt": "node server/backupDecrypt.mjs",
     "db:migrate-data": "node --env-file-if-exists=.env.migration.local server/migrateDatabase.mjs",
+    "db:merge-data": "node --env-file-if-exists=.env.migration.local server/mergeDatabase.mjs",
     "admin:reset-password": "node --env-file-if-exists=.env.local server/resetPassword.mjs",
     "admin:hash-password": "node server/hashAdminPassword.mjs",
     "typecheck": "tsc --noEmit -p .",

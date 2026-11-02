@@ -63,6 +63,30 @@ En cas d'échec, la cible est laissée vide et la source n'a pas été touchée 
 3. Redéployez et vérifiez : connexion avec un compte existant, certificats, classement.
 4. **Conservez l'ancienne base quelques jours** avant de la supprimer, comme filet de sécurité.
 
+## Si la nouvelle base contient déjà des données : fusionner
+
+La copie ci-dessus refuse d'écrire dans une base non vide. Si le site tourne déjà sur la nouvelle base et que des membres s'y
+sont inscrits, utilisez la **fusion** : `npm run db:merge-data`.
+
+- **Aucune perte :** tout le contenu de l'ancienne base est repris, et tous les comptes de la nouvelle base sont conservés.
+- **Comptes en double (même e-mail) :** un seul compte reste. Il garde l'identité et les réglages de la nouvelle base (mot de
+  passe, nom, réglages) ; points, leçons, quiz, défis et certificats des deux comptes se cumulent. **Exception de sécurité :** si le
+  compte de la nouvelle base n'est pas confirmé alors que l'ancien l'est, l'ancien garde ses identifiants (sinon une inscription
+  avec l'adresse d'autrui prendrait le compte) ; ses sessions ne sont pas reprises.
+- **Nouveaux comptes :** conservés avec un nouvel identifiant après le plus grand de l'ancienne base ; sessions, certificats,
+  quiz, etc. suivent. Un certificat dont le propriétaire change est resigné : il faut `CERT_SECRET` (celui de l'hébergeur) dans
+  `.env.migration.local`. Il est vérifié contre les certificats existants avant toute écriture.
+- **Notifications :** les clés d'envoi de l'ancienne base sont reprises (ses abonnements restent valides) ; les abonnements de la
+  nouvelle base, liés à d'autres clés, sont écartés : ces appareils devront réactiver les notifications.
+- **Tout ou rien :** une seule transaction ; au moindre écart, la nouvelle base reste exactement comme avant.
+
+Étapes :
+
+1. **Suspendez le service** sur l'hébergeur (Render : menu du service → _Suspend_) : les tables de la nouvelle base sont verrouillées pendant la fusion.
+2. `npm run db:merge-data` : **plan seul**, ne modifie rien (comptes fusionnés, nouveaux identifiants, certificats à resigner).
+3. `npm run db:merge-data -- --apply` : sauvegarde la nouvelle base dans `backups/avant-fusion/`, puis fusionne.
+4. Relancez le service. `DATABASE_URL` ne change pas : le site reste sur la nouvelle base.
+
 ## Précautions
 
 - Les adresses de connexion contiennent des mots de passe : ne les écrivez dans aucun fichier du dépôt et ne les partagez pas. Les variables ci-dessus n'existent que le temps de la commande.
