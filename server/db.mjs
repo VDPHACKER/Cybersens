@@ -8,10 +8,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { backupKey, encryptBackup } from './backupCrypto.mjs';
-import { loadCa, pgConnectionConfig } from './dbSsl.mjs';
+import { describeDatabaseUrlProblem, loadCa, pgConnectionConfig } from './dbSsl.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DATABASE_URL = process.env.DATABASE_URL || '';
+const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+// Adresse mal collée sur l'hébergeur : on s'arrête avec un message clair (sans le mot de passe) plutôt qu'avec une trace
+const urlProblem = describeDatabaseUrlProblem(DATABASE_URL);
+if (urlProblem) {
+  console.error(`[db] DATABASE_URL invalide : ${urlProblem}`);
+  process.exit(1);
+}
 const PGLITE_DIR = process.env.DB_PATH || path.join(ROOT, 'data', 'pglite');
 
 /** Description de la base pour les journaux (ne contient jamais d'identifiants). */

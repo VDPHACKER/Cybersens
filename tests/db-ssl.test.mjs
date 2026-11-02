@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadCa, pgConnectionConfig } from '../server/dbSsl.mjs';
+import { loadCa, pgConnectionConfig, describeDatabaseUrlProblem } from '../server/dbSsl.mjs';
 
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n';
 const URL_PLAIN =
@@ -64,4 +64,29 @@ test('fichier de certificat introuvable ou invalide : erreur claire, sans repli 
 test('préfixe : les variables SOURCE_ / TARGET_ servent à la migration entre deux bases', () => {
   assert.equal(loadCa({ TARGET_DATABASE_CA_CERT: PEM }, 'TARGET_DATABASE'), PEM);
   assert.equal(loadCa({ TARGET_DATABASE_CA_CERT: PEM }, 'SOURCE_DATABASE'), null);
+});
+
+test('adresse de base valide ou absente : aucun problème signalé', () => {
+  assert.equal(describeDatabaseUrlProblem(undefined), null);
+  assert.equal(describeDatabaseUrlProblem(''), null);
+  assert.equal(describeDatabaseUrlProblem(URL_PLAIN), null);
+  assert.equal(describeDatabaseUrlProblem('postgres://u:p@h/db'), null);
+});
+
+test('adresse mal collée : le message dit quoi corriger, sans jamais citer le mot de passe', () => {
+  const secret = 'MotDePasseTresSecret123';
+  const cases = [
+    [`"postgresql://u:${secret}@h/db"`, /guillemets/i],
+    [`DATABASE_URL=postgresql://u:${secret}@h/db`, /nom de la variable|DATABASE_URL=/i],
+    [`postgresql://u:[YOUR-PASSWORD]@h/db`, /emplacement|crochets/i],
+    [`mysql://u:${secret}@h/db`, /postgres/i],
+    [`${secret}`, /postgresql:\/\//i],
+    [`postgresql://u:${secret}@h h/db`, /illisible|espace/i],
+    ['postgresql://u:p@h/db\npostgresql://u:p@h/db', /plusieurs lignes|retour à la ligne/i],
+  ];
+  for (const [value, expected] of cases) {
+    const message = describeDatabaseUrlProblem(value);
+    assert.match(message ?? '', expected, value.replace(secret, '***'));
+    assert.ok(!(message ?? '').includes(secret), 'le mot de passe ne doit jamais apparaître');
+  }
 });
