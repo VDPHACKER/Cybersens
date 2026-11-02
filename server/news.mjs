@@ -101,6 +101,15 @@ let knownIds = null; // null tant que le premier chargement n'a pas eu lieu (auc
 let onNew = () => {};
 const MAX_KNOWN_IDS = 1000;
 
+// Mémoire durable des articles déjà vus : sans elle, chaque redémarrage ou réveil du serveur repartirait de zéro et
+// n'annoncerait jamais les articles parus pendant l'arrêt. `store` = { load(): ids | null, save(ids) }.
+let store = null;
+export const setKnownStore = (s) => {
+  store = s;
+};
+const logStoreError = (what, err) =>
+  console.error(`[news] ${what} impossible :`, err instanceof Error ? err.message : err);
+
 /** Enregistre la fonction appelée avec les nouveaux articles à chaque rafraîchissement. */
 export const onNewArticles = (fn) => {
   onNew = fn;
@@ -114,6 +123,16 @@ const refresh = async () => {
     .slice(0, MAX_TOTAL);
   // On ne remplace le cache que si au moins une source a répondu.
   if (articles.length) {
+    // Premier passage depuis le démarrage : on récupère ce qui avait déjà été vu avant l'arrêt
+    if (knownIds === null && store) {
+      try {
+        const saved = await store.load();
+        if (Array.isArray(saved) && saved.length) knownIds = new Set(saved);
+      } catch (err) {
+        logStoreError('Lecture des articles déjà vus', err);
+      }
+    }
+    const firstFill = knownIds === null;
     const fresh = knownIds ? articles.filter((a) => !knownIds.has(a.id)) : [];
     const kept = knownIds && knownIds.size < MAX_KNOWN_IDS ? [...knownIds] : [];
     knownIds = new Set([...kept, ...articles.map((a) => a.id)]);
@@ -123,6 +142,14 @@ const refresh = async () => {
         onNew(fresh);
       } catch (err) {
         console.error('[news] Notification impossible :', err instanceof Error ? err.message : err);
+      }
+    }
+    // On n'écrit en base que si la liste a changé (premier remplissage ou nouveauté) : pas d'écriture inutile
+    if (store && (firstFill || fresh.length)) {
+      try {
+        await store.save([...knownIds]);
+      } catch (err) {
+        logStoreError('Enregistrement des articles déjà vus', err);
       }
     }
   } else cache.at = Date.now() - CACHE_MS + 60_000; // réessai dans 1 min
@@ -138,6 +165,14 @@ export const getNews = async () => {
 };
 
 export const _parseFeedForTest = parseFeed;
+/** Réservé aux tests : remet le module à l'état d'un démarrage à froid. */
+export const _resetForTest = () => {
+  cache = { at: 0, articles: [] };
+  inflight = null;
+  knownIds = null;
+  store = null;
+  onNew = () => {};
+};
 export const _expireCacheForTest = () => {
   cache.at = 0;
 };

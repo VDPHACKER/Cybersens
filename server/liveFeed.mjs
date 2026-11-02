@@ -1,6 +1,7 @@
 // Flux temps réel (Server-Sent Events) : notifications de la Communauté et des actualités.
 // Même technique que server/rooms.mjs : une réponse HTTP gardée ouverte, ping périodique.
-import { getNews, onNewArticles } from './news.mjs';
+import { getNews, onNewArticles, setKnownStore } from './news.mjs';
+import { db } from './db.mjs';
 import { newsPush, pushInBackground } from './push.mjs';
 
 const MAX_STREAMS_PER_USER = 3;
@@ -69,8 +70,24 @@ export const announceNews = (fresh) => {
 };
 
 /** Surveille les flux d'actualités : le premier chargement amorce la liste connue sans rien notifier. */
+const KNOWN_NEWS_KEY = 'news_known_ids';
+
 export const startNewsWatcher = () => {
   onNewArticles(announceNews);
+  // Les articles déjà vus survivent aux redémarrages : une nouveauté parue pendant un arrêt est annoncée au réveil
+  setKnownStore({
+    load: async () => {
+      const row = await db.prepare('SELECT value FROM meta WHERE key = ?').get(KNOWN_NEWS_KEY);
+      return row ? JSON.parse(row.value) : null;
+    },
+    save: async (ids) => {
+      await db
+        .prepare(
+          'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+        )
+        .run(KNOWN_NEWS_KEY, JSON.stringify(ids));
+    },
+  });
   const tick = () =>
     getNews().catch((err) => console.error('[live] Actualités indisponibles :', err.message));
   void tick();
