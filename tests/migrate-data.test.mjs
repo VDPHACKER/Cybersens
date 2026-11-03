@@ -131,7 +131,7 @@ test('copie interrompue : la cible reste vide (tout ou rien)', async () => {
 });
 
 test('source plus ancienne (sans confirmation d’e-mail) : les comptes copiés restent confirmés', async () => {
-  const oldSchemaVersion = MIGRATIONS.length - 1; // avant la migration « email_verified_at »
+  const oldSchemaVersion = MIGRATIONS.length - 2; // avant « email_verified_at » (la dernière migration active la RLS)
   const src = await newDatabase(oldSchemaVersion);
   const dst = await newDatabase();
   await seed(src, { withVerifiedColumn: false });

@@ -229,6 +229,32 @@ export const MIGRATIONS = [
     created_at TEXT NOT NULL DEFAULT (${NOW})
   );
   `,
+  // Row-Level Security (alerte Supabase « rls_disabled_in_public ») : l'API REST publique de Supabase (clé anon) ne doit
+  // jamais pouvoir lire ni modifier ces tables. Aucune policy n'est créée : tout accès via anon/authenticated est refusé.
+  // Le serveur se connecte avec le rôle propriétaire (postgres), qui contourne la RLS : aucun changement de comportement.
+  // Toute nouvelle table ajoutée par une migration future doit activer la RLS de la même façon.
+  `
+  ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE sessions ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE lesson_progress ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE certificates ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE quiz_results ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE login_attempts ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE security_log ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE meta ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE posts ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE post_comments ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE post_likes ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE points_daily ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE post_reports ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE password_resets ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE reviews ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE push_subscriptions ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE ctf_solves ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE points_by_source ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE points_daily_source ENABLE ROW LEVEL SECURITY;
+  ALTER TABLE email_verifications ENABLE ROW LEVEL SECURITY;
+  `,
 ];
 
 // ---------- Pilotes ----------
@@ -326,6 +352,8 @@ await driver.transaction(async (tx) => {
     'CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)',
     tx,
   );
+  // Table créée hors des migrations : RLS activée ici aussi (sans effet si déjà active)
+  await driver.exec('ALTER TABLE schema_migrations ENABLE ROW LEVEL SECURITY', tx);
   const { rows } = await driver.query(
     'SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations',
     [],
