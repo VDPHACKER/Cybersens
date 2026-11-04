@@ -600,7 +600,10 @@ https://s3.amazonaws.com/${bucketName}/
 - ${artifact}
 - backup.tar.gz
 - security-note.txt
-- .well-known/incident-summary.txt`;
+- .well-known/incident-summary.txt
+
+# Contenu de security-note.txt
+Incident clos. Clé de restauration de la sauvegarde : ${flag}`;
 
   let title = `Bucket S3 Public (${bucketName})`;
   let description = `Une politique S3 a été laissée ouverte au public. Inspectez les objets exposés pour retrouver le document de réponse à incident.`;
@@ -762,7 +765,7 @@ export const generatePhishingChallenge = (lang: Language = 'fr'): CTFChallenge =
   <body>
     <script>
       const target = "https://login.example-bank.com/secure/portal";
-      const redirect = "https://${domain}/verify?cb=1";
+      const redirect = "https://${domain}/verify?cb=${flag}";
       document.location.href = redirect;
     </script>
     <h1>Votre compte est compromis</h1>
@@ -825,20 +828,25 @@ export const generateDnsExfilChallenge = (lang: Language = 'fr'): CTFChallenge =
   const hex = getRandomHex(6);
   const flag = `FLAG{DNS_EXFIL_${hex}_TXT}`;
 
+  // Le drapeau, encodé en Base64, est découpé en 4 morceaux numérotés qu'il faut recoller avant de décoder
+  const encoded = safeBtoa(flag);
+  const size = Math.ceil(encoded.length / 4);
+  const records = [0, 1, 2, 3]
+    .map((i) => encoded.slice(i * size, (i + 1) * size))
+    .filter((part) => part.length > 0)
+    .map((part, i) => `${i + 1}.${domain}. 60 IN TXT "${part}"`)
+    .join('\n');
   const targetData = `dig @resolver.internal TXT ${domain}
 
 ; ANSWER SECTION:
-${domain}. 60 IN TXT "bWFzaz1pc3Rlcg=="
-${domain}. 60 IN TXT "dG9rZW49ZmlsZS52Y2Y="
-${domain}. 60 IN TXT "dG9rZW4xPV9URVNUX1NUT19BWlQ="
-${domain}. 60 IN TXT "c3RyaW5nPT1GTEFHX3tEU05fRVhGSUxf${hex}_UlhUfQ=="`;
+${records}`;
 
   let title = `Exfiltration DNS (${domain})`;
   let description = `Un serveur interne envoie des données sensibles sous forme de requêtes DNS TXT. Décodez la charge et identifiez le secret exfiltré.`;
   let scenario = `Un DNS sinkhole a capturé plusieurs enregistrements TXT. Regardez le contenu de chaque réponse et décodez les sous-chaînes encodées pour retrouver le drapeau :`;
   let hints = [
-    'Les valeurs sont encodées en Base64. Décoder les chaînes révèle des fragments qui doivent être assemblés.',
-    'Le dernier fragment contient le drapeau complet avec le suffixe de validation.',
+    'Chaque enregistrement TXT n’est qu’un morceau d’une même valeur Base64 : ne les décodez pas séparément.',
+    'Les enregistrements sont numérotés : recollez les morceaux dans l’ordre (1, 2, 3…), puis décodez le tout en Base64.',
   ];
 
   if (lang === 'en') {
@@ -846,16 +854,16 @@ ${domain}. 60 IN TXT "c3RyaW5nPT1GTEFHX3tEU05fRVhGSUxf${hex}_UlhUfQ=="`;
     description = `An internal server is exfiltrating sensitive information through DNS TXT records. Decode the data and recover the leaked secret.`;
     scenario = `A DNS sinkhole captured several TXT records. Inspect each answer and decode the encoded parts to reconstruct the flag:`;
     hints = [
-      'The values are Base64-encoded. Decoding them reveals fragments that must be assembled together.',
-      'The final fragment contains the complete flag with the validation suffix.',
+      'Each TXT record is only a piece of one Base64 value: do not decode them separately.',
+      'The records are numbered: glue the pieces together in order (1, 2, 3…), then Base64-decode the whole.',
     ];
   } else if (lang === 'es') {
     title = `Exfiltración DNS (${domain})`;
     description = `Un servidor interno está enviando datos sensibles mediante registros DNS TXT. Decodifica la carga y recupera el secreto filtrado.`;
     scenario = `Un sinkhole DNS capturó varios registros TXT. Revisa cada respuesta y decodifica los fragmentos para reconstruir la bandera:`;
     hints = [
-      'Los valores están en Base64. Decodificarlos revela fragmentos que deben combinarse.',
-      'El último fragmento contiene la bandera completa con el sufijo de validación.',
+      'Cada registro TXT es solo un trozo de un mismo valor Base64: no los decodifiques por separado.',
+      'Los registros están numerados: une los trozos en orden (1, 2, 3…) y decodifica el conjunto en Base64.',
     ];
   }
 
@@ -1073,7 +1081,7 @@ POST /guestbook/comment
 
 # Journal d'accès du serveur de l'attaquant (${attackerHost})
 198.51.100.23 - "GET /c?d=theme%3Ddark HTTP/1.1" 200      <- visiteur ordinaire
-203.0.113.87 - "GET /c?d=sid%3D${sid}%3B%20admin_note%3D${encodeURIComponent(flag)} HTTP/1.1" 200   <- administrateur`;
+203.0.113.87 - "GET /c?d=sid%3D${sid}%3B%20admin_note%3D${encodeURIComponent(safeBtoa(flag))} HTTP/1.1" 200   <- administrateur`;
 
   return {
     id: 'ctf-xss-1',
@@ -1976,15 +1984,15 @@ export const CHALLENGE_FACTORIES: Record<string, (lang: Language) => CTFChalleng
   'ctf-forensic-1': withEncodedFlag(generateForensicsChallenge),
   'ctf-jwt-1': generateJwtChallenge,
   'ctf-rev-1': generateReverseHexChallenge,
-  'ctf-cloud-1': generateCloudBucketChallenge,
+  'ctf-cloud-1': withEncodedFlag(generateCloudBucketChallenge),
   'ctf-mfa-1': withEncodedFlag(generateMfaBypassChallenge),
   'ctf-lpe-1': withEncodedFlag(generatePrivilegeEscalationChallenge),
-  'ctf-phish-1': generatePhishingChallenge,
+  'ctf-phish-1': withEncodedFlag(generatePhishingChallenge),
   'ctf-dns-1': generateDnsExfilChallenge,
   'ctf-lfi-1': withEncodedFlag(generateLfiChallenge),
   'ctf-supply-1': withEncodedFlag(generateSupplyChainChallenge),
   'ctf-rot13-1': generateRot13Challenge,
-  'ctf-xss-1': generateXssChallenge,
+  'ctf-xss-1': withEncodedFlag(generateXssChallenge),
   'ctf-idor-1': withEncodedFlag(generateIdorChallenge),
   'ctf-cmdi-1': withEncodedFlag(generateCommandInjectionChallenge),
   'ctf-xor-1': generateXorChallenge,

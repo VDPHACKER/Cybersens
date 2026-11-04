@@ -350,6 +350,9 @@ const ENCODED = [
   'ctf-cmdi-1',
   'ctf-backup-1',
   'ctf-docker-1',
+  'ctf-cloud-1',
+  'ctf-phish-1',
+  'ctf-xss-1',
 ];
 const DERIVED = [
   ...ENCODED,
@@ -357,11 +360,8 @@ const DERIVED = [
   'ctf-crypto-1',
   'ctf-jwt-1',
   'ctf-rev-1',
-  'ctf-cloud-1',
-  'ctf-phish-1',
   'ctf-dns-1',
   'ctf-rot13-1',
-  'ctf-xss-1',
   'ctf-xor-1',
   'ctf-pwsh-1',
   'ctf-k8s-1',
@@ -454,16 +454,24 @@ test('CTF en équipe : drapeaux cachés dans tous les défis « à déduire », 
 test('CTF : les défis à drapeau encodé en Base64 restent résolvables et ne laissent ni drapeau ni intérieur en clair', () => {
   for (let i = 0; i < 10; i++)
     for (const lang of ['fr', 'en', 'es'])
-      for (const c of generateChallenges(ENCODED, lang)) {
+      for (const c of [ENCODED.slice(0, 10), ENCODED.slice(10)].flatMap((ids) =>
+        generateChallenges(ids, lang),
+      )) {
         const inner = c.flag.replace(/^FLAG\{|\}$/g, '');
         assert.equal(
           c.targetData.includes(inner),
           false,
           `${c.id} (${lang}) laisse le secret en clair`,
         );
-        // Une valeur Base64 des données décode en le drapeau
-        const decoded = [...c.targetData.matchAll(/[A-Za-z0-9+/]{16,}={0,2}/g)].map((m) =>
-          Buffer.from(m[0], 'base64').toString(),
+        // Une valeur Base64 des données (éventuellement collée à un « %3D » d'URL) décode en le drapeau
+        let text = c.targetData;
+        try {
+          text += '\n' + decodeURIComponent(c.targetData);
+        } catch {
+          // données non encodées en URL
+        }
+        const decoded = [...text.matchAll(/[A-Za-z0-9+/]{16,}={0,2}/g)].flatMap((m) =>
+          [0, 1, 2, 3].map((skip) => Buffer.from(m[0].slice(skip), 'base64').toString()),
         );
         assert.ok(
           decoded.includes(c.flag),
@@ -476,6 +484,24 @@ test('CTF : les défis à drapeau encodé en Base64 restent résolvables et ne l
             `${c.id} indice trop bavard`,
           );
       }
+});
+
+test('CTF : exfiltration DNS — le drapeau Base64 est réparti sur des enregistrements numérotés, à recoller puis décoder', () => {
+  for (let i = 0; i < 20; i++)
+    for (const lang of ['fr', 'en', 'es']) {
+      const [c] = generateChallenges(['ctf-dns-1'], lang);
+      const parts = [...c.targetData.matchAll(/^(\d+)\.\S+\s+60 IN TXT "([^"]+)"$/gm)]
+        .sort((a, b) => Number(a[1]) - Number(b[1]))
+        .map((m) => m[2]);
+      assert.ok(parts.length >= 2, 'plusieurs morceaux à recoller');
+      assert.equal(Buffer.from(parts.join(''), 'base64').toString(), c.flag);
+      for (const part of parts)
+        assert.notEqual(
+          Buffer.from(part, 'base64').toString(),
+          c.flag,
+          'un morceau seul ne suffit pas',
+        );
+    }
 });
 
 test('CTF : les nouveaux défis d’encodage sont résolvables (le drapeau se retrouve à partir des données)', () => {
