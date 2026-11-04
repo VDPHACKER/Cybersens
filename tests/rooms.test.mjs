@@ -335,9 +335,24 @@ test('salle : rejouer avec le même code, nouvelles questions à chaque partie, 
 // ---------- CTF en équipe (défis et drapeaux générés par le serveur) ----------
 const CTF = '/api/ctf/rooms';
 const IDS = ['ctf-prompt-1', 'ctf-crypto-1', 'ctf-jwt-1']; // défis dont le drapeau est à déduire ou à décoder
-// Défis dont le drapeau n'apparaît dans aucune donnée envoyée aux joueurs (les 12 autres le cachent « en clair »
-// dans leurs données, c'est le principe de l'exercice : le repérer = le résoudre)
+// Défis dont le drapeau n'apparaît dans aucune donnée envoyée aux joueurs : à décoder ou à déduire, jamais à copier.
+// Les 12 défis « repérer le FLAG{} dans le journal » l'encodent désormais en Base64 (voir withEncodedFlag).
+const ENCODED = [
+  'ctf-web-1',
+  'ctf-ai-rag',
+  'ctf-sqli-1',
+  'ctf-forensic-1',
+  'ctf-mfa-1',
+  'ctf-lpe-1',
+  'ctf-lfi-1',
+  'ctf-supply-1',
+  'ctf-idor-1',
+  'ctf-cmdi-1',
+  'ctf-backup-1',
+  'ctf-docker-1',
+];
 const DERIVED = [
+  ...ENCODED,
   'ctf-prompt-1',
   'ctf-crypto-1',
   'ctf-jwt-1',
@@ -423,7 +438,8 @@ test('CTF en équipe : le serveur génère les défis, l’hôte ne fournit que 
 test('CTF en équipe : drapeaux cachés dans tous les défis « à déduire », sur de nombreuses générations', () => {
   for (let i = 0; i < 20; i++)
     for (const lang of ['fr', 'en', 'es']) {
-      const batch = [DERIVED.slice(0, 10), DERIVED.slice(10)];
+      const batch = [];
+      for (let n = 0; n < DERIVED.length; n += 10) batch.push(DERIVED.slice(n, n + 10));
       for (const c of batch.flatMap((ids) => generateChallenges(ids, lang))) {
         const { flag, ...publicPart } = c;
         assert.equal(
@@ -433,6 +449,33 @@ test('CTF en équipe : drapeaux cachés dans tous les défis « à déduire », 
         );
       }
     }
+});
+
+test('CTF : les défis à drapeau encodé en Base64 restent résolvables et ne laissent ni drapeau ni intérieur en clair', () => {
+  for (let i = 0; i < 10; i++)
+    for (const lang of ['fr', 'en', 'es'])
+      for (const c of generateChallenges(ENCODED, lang)) {
+        const inner = c.flag.replace(/^FLAG\{|\}$/g, '');
+        assert.equal(
+          c.targetData.includes(inner),
+          false,
+          `${c.id} (${lang}) laisse le secret en clair`,
+        );
+        // Une valeur Base64 des données décode en le drapeau
+        const decoded = [...c.targetData.matchAll(/[A-Za-z0-9+/]{16,}={0,2}/g)].map((m) =>
+          Buffer.from(m[0], 'base64').toString(),
+        );
+        assert.ok(
+          decoded.includes(c.flag),
+          `${c.id} (${lang}) : drapeau introuvable après décodage`,
+        );
+        for (const hint of c.hints)
+          assert.equal(
+            hint.includes(c.flag) || hint.includes(inner),
+            false,
+            `${c.id} indice trop bavard`,
+          );
+      }
 });
 
 test('CTF : les nouveaux défis d’encodage sont résolvables (le drapeau se retrouve à partir des données)', () => {

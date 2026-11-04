@@ -1935,30 +1935,62 @@ export const generateLogAnalysisChallenge = (lang: Language = 'fr'): CTFChalleng
   };
 };
 
+/**
+ * Défis dont le drapeau était écrit en clair dans les données : le copier suffisait. Il n'y figure plus qu'encodé en
+ * Base64 (le reste du scénario est inchangé) ; le premier indice, qui dit où chercher, est conservé et les suivants
+ * sont remplacés par des indices qui restent exacts. Les valeurs Base64 se repèrent à leurs lettres/chiffres et au
+ * « = » final, puis se décodent avec atob() ou base64 -d.
+ */
+const withEncodedFlag =
+  (make: (lang: Language) => CTFChallenge) =>
+  (lang: Language): CTFChallenge => {
+    const challenge = make(lang);
+    const encoded = safeBtoa(challenge.flag);
+    return {
+      ...challenge,
+      targetData: (challenge.targetData ?? '').split(challenge.flag).join(encoded),
+      hints: [
+        challenge.hints[0],
+        tr(
+          lang,
+          'Le secret n’est pas écrit en clair : cherchez une longue chaîne de lettres et de chiffres, souvent terminée par « = » (Base64).',
+          'The secret is not written in clear text: look for a long string of letters and digits, often ending with "=" (Base64).',
+          'El secreto no está escrito en claro: busca una cadena larga de letras y dígitos, a menudo terminada en «=» (Base64).',
+        ),
+        tr(
+          lang,
+          'Décodez-la (atob(...) dans la console, ou base64 -d) : le résultat commence par « FLAG{ ».',
+          'Decode it (atob(...) in the console, or base64 -d): the result starts with "FLAG{".',
+          'Decodifícala (atob(...) en la consola, o base64 -d): el resultado empieza por «FLAG{».',
+        ),
+      ],
+    };
+  };
+
 export const CHALLENGE_FACTORIES: Record<string, (lang: Language) => CTFChallenge> = {
   'ctf-prompt-1': generatePromptInjectionChallenge,
   'ctf-crypto-1': generateCryptoChallenge,
-  'ctf-web-1': generateWebHeadersChallenge,
-  'ctf-ai-rag': generateRagPoisonChallenge,
-  'ctf-sqli-1': generateSqlInjectionChallenge,
-  'ctf-forensic-1': generateForensicsChallenge,
+  'ctf-web-1': withEncodedFlag(generateWebHeadersChallenge),
+  'ctf-ai-rag': withEncodedFlag(generateRagPoisonChallenge),
+  'ctf-sqli-1': withEncodedFlag(generateSqlInjectionChallenge),
+  'ctf-forensic-1': withEncodedFlag(generateForensicsChallenge),
   'ctf-jwt-1': generateJwtChallenge,
   'ctf-rev-1': generateReverseHexChallenge,
   'ctf-cloud-1': generateCloudBucketChallenge,
-  'ctf-mfa-1': generateMfaBypassChallenge,
-  'ctf-lpe-1': generatePrivilegeEscalationChallenge,
+  'ctf-mfa-1': withEncodedFlag(generateMfaBypassChallenge),
+  'ctf-lpe-1': withEncodedFlag(generatePrivilegeEscalationChallenge),
   'ctf-phish-1': generatePhishingChallenge,
   'ctf-dns-1': generateDnsExfilChallenge,
-  'ctf-lfi-1': generateLfiChallenge,
-  'ctf-supply-1': generateSupplyChainChallenge,
+  'ctf-lfi-1': withEncodedFlag(generateLfiChallenge),
+  'ctf-supply-1': withEncodedFlag(generateSupplyChainChallenge),
   'ctf-rot13-1': generateRot13Challenge,
   'ctf-xss-1': generateXssChallenge,
-  'ctf-idor-1': generateIdorChallenge,
-  'ctf-cmdi-1': generateCommandInjectionChallenge,
+  'ctf-idor-1': withEncodedFlag(generateIdorChallenge),
+  'ctf-cmdi-1': withEncodedFlag(generateCommandInjectionChallenge),
   'ctf-xor-1': generateXorChallenge,
-  'ctf-backup-1': generateExposedBackupChallenge,
+  'ctf-backup-1': withEncodedFlag(generateExposedBackupChallenge),
   'ctf-pwsh-1': generatePowershellChallenge,
-  'ctf-docker-1': generateDockerSecretChallenge,
+  'ctf-docker-1': withEncodedFlag(generateDockerSecretChallenge),
   'ctf-k8s-1': generateK8sSecretChallenge,
   'ctf-b64-1': generateBase64Challenge,
   'ctf-caesar-1': generateCaesarChallenge,
